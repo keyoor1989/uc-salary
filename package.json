@@ -1,0 +1,17 @@
+{
+  "name": "salarybox",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "server"
+  ],
+  "scripts": {
+    "server": "cd server && npm run dev",
+    "mobile": "cd apps/mobile && npx expo start",
+    "web": "cd apps/web && npm run dev",
+    "db:migrate": "cd server && npx prisma migrate dev",
+    "db:generate": "cd server && npx prisma generate",
+    "db:studio": "cd server && npx prisma studio"
+  }
+}

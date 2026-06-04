@@ -1,0 +1,60 @@
+node_modules
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDEs
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Claude / OMC
+.claude/
+.omc/
+
+# Production builds
+build/
+dist/
+out/
+.next/
+.expo/
+web-build/
+
+# Temporary folders
+tmp-*/
+temp/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Misc
+*.pem
+*.key
+.cache/
+
+# Git history backups
+.git-backup/

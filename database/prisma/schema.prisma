@@ -1,0 +1,441 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../server/node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ─────────────────────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  EMPLOYEE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  LATE
+  ON_LEAVE
+}
+
+enum AttendanceMethod {
+  GPS
+  QR
+  FACE
+  BIOMETRIC
+  MANUAL
+}
+
+enum LeaveType {
+  CASUAL
+  SICK
+  EARNED
+  UNPAID
+  MATERNITY
+  PATERNITY
+  OTHER
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum PayrollStatus {
+  DRAFT
+  APPROVED
+  PAID
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REIMBURSED
+}
+
+enum BreakType {
+  PAID
+  UNPAID
+}
+
+enum BreakStatus {
+  ACTIVE
+  COMPLETED
+}
+
+enum CorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CORRECTED
+}
+
+enum DocumentType {
+  AADHAAR
+  PAN
+  BANK_PASSBOOK
+  PHOTO
+  EXPERIENCE
+  LETTER
+  OTHER
+}
+
+enum DocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum OvertimeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PaymentMethod {
+  CASH
+  CHEQUE
+  BANK_TRANSFER
+  UPI
+}
+
+// ─── Models ────────────────────────────────────────────────────────────
+
+model Organization {
+  id             String   @id @default(uuid())
+  name           String
+  address        String?
+  phone          String?
+  email          String?
+  logoUrl        String?
+  lat            Float?
+  lng            Float?
+  geofenceRadius Int      @default(100)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  users            User[]
+  shifts           Shift[]
+  attendance       Attendance[]
+  leaves           Leave[]
+  payrolls         Payroll[]
+  expenses         Expense[]
+  attendancePolicy AttendancePolicy?
+  breaks           Break[]
+  corrections      AttendanceCorrection[]
+  rosterEntries    Roster[]
+  documents        EmployeeDocument[]
+  overtimeRecords  OvertimeRecord[]
+  paymentHistory   PaymentHistory[]
+}
+
+model User {
+  id                String   @id @default(uuid())
+  orgId             String
+  name              String
+  email             String?
+  phone             String   @unique
+  password          String
+  role              UserRole @default(EMPLOYEE)
+  designation       String?
+  department        String?
+  baseSalary        Float?
+  joiningDate       DateTime?
+  exitDate          DateTime?
+  profileImageUrl   String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // KYC fields
+  aadhaarNumber     String?
+  panNumber         String?
+  bankAccountNumber String?
+  bankIfsc          String?
+  bankName          String?
+
+  // Attendance methods allowed for this employee
+  allowedMethods    AttendanceMethod[] @default([GPS, QR, FACE, MANUAL])
+
+  org               Organization @relation(fields: [orgId], references: [id])
+  attendance        Attendance[]
+  leavesRequested   Leave[]      @relation("LeaveRequester")
+  leavesApproved    Leave[]      @relation("LeaveApprover")
+  payrolls          Payroll[]
+  expenses          Expense[]
+  breaks            Break[]
+  corrections       AttendanceCorrection[]
+  rosterEntries     Roster[]
+  documents         EmployeeDocument[]
+  paymentHistory    PaymentHistory[]
+}
+
+model Attendance {
+  id                 String           @id @default(uuid())
+  userId             String
+  orgId              String
+  clockIn            DateTime
+  clockInLat         Float?
+  clockInLng         Float?
+  clockInSelfieUrl   String?
+  clockOut           DateTime?
+  clockOutLat        Float?
+  clockOutLng        Float?
+  clockOutSelfieUrl  String?
+  status             AttendanceStatus @default(PRESENT)
+  workHours          Float?
+  note               String?
+
+  // Phase 2 fields
+  overtimeMinutes     Int     @default(0)
+  isOvertimeApproved  Boolean @default(false)
+  breakDuration       Float   @default(0)
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id])
+  org         Organization @relation(fields: [orgId], references: [id])
+  corrections AttendanceCorrection[]
+  breaks      Break[]
+
+  @@index([userId, clockIn])
+  @@index([orgId, clockIn])
+}
+
+model Leave {
+  id          String   @id @default(uuid())
+  userId      String
+  orgId       String
+  type        LeaveType
+  startDate   DateTime
+  endDate     DateTime
+  days        Int
+  reason      String?
+  status      LeaveStatus @default(PENDING)
+  approvedBy  String?
+  approvedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation("LeaveRequester", fields: [userId], references: [id])
+  org         Organization @relation(fields: [orgId], references: [id])
+  approver    User?    @relation("LeaveApprover", fields: [approvedBy], references: [id])
+}
+
+model Shift {
+  id          String   @id @default(uuid())
+  orgId       String
+  name        String
+  startTime   String
+  endTime     String
+  gracePeriod Int      @default(15)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org           Organization @relation(fields: [orgId], references: [id])
+  rosterEntries Roster[]
+}
+
+model Payroll {
+  id          String   @id @default(uuid())
+  userId      String
+  orgId       String
+  month       Int
+  year        Int
+  baseSalary  Float
+  allowances  Float    @default(0)
+  deductions  Float    @default(0)
+  bonus       Float    @default(0)
+  epf         Float    @default(0)
+  esic        Float    @default(0)
+  tax         Float    @default(0)
+  netPay      Float
+  paidDays    Int
+  unpaidDays  Int
+  status      PayrollStatus @default(DRAFT)
+
+  // Phase 3 compliance fields
+  lwf           Float    @default(0)
+  tds           Float    @default(0)
+  fines         Float    @default(0)
+  isFinalised   Boolean  @default(false)
+  finalisedAt   DateTime?
+  finalisedBy   String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user           User     @relation(fields: [userId], references: [id])
+  org            Organization @relation(fields: [orgId], references: [id])
+  paymentHistory PaymentHistory[]
+
+  @@unique([userId, month, year])
+}
+
+model Expense {
+  id          String   @id @default(uuid())
+  userId      String
+  orgId       String
+  amount      Float
+  category    String
+  description String?
+  receiptUrl  String?
+  status      ExpenseStatus @default(PENDING)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id])
+  org         Organization @relation(fields: [orgId], references: [id])
+}
+
+// ─── Phase 1-2 New Models ──────────────────────────────────────────────
+
+model AttendancePolicy {
+  id                       String           @id @default(uuid())
+  orgId                    String           @unique
+  org                      Organization     @relation(fields: [orgId], references: [id])
+  allowedMethods           AttendanceMethod[] @default([GPS, QR, FACE, MANUAL])
+  requireGeofence          Boolean          @default(true)
+  requireSelfie            Boolean          @default(true)
+  lateThresholdMinutes     Int              @default(15)
+  earlyOutThresholdMinutes Int              @default(15)
+  lateToHalfDay            Boolean          @default(false)
+  earlyOutToHalfDay        Boolean          @default(false)
+  maxLateMarksBeforeDeduction Int           @default(3)
+  finePerLateMark          Float            @default(0)
+  overtimeEnabled          Boolean          @default(false)
+  minOvertimeMinutes       Int              @default(30)
+  overtimeRateMultiplier   Float            @default(1.5)
+  autoApproveOvertime      Boolean          @default(false)
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+}
+
+model Break {
+  id           String       @id @default(uuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id])
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id])
+  attendanceId String?
+  attendance   Attendance?  @relation(fields: [attendanceId], references: [id])
+  startTime    DateTime
+  endTime      DateTime?
+  duration     Float?
+  type         BreakType    @default(UNPAID)
+  status       BreakStatus  @default(ACTIVE)
+  note         String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([userId, startTime])
+  @@index([orgId, startTime])
+}
+
+model AttendanceCorrection {
+  id                String           @id @default(uuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id])
+  orgId             String
+  org               Organization     @relation(fields: [orgId], references: [id])
+  attendanceId      String
+  attendance        Attendance       @relation(fields: [attendanceId], references: [id])
+  requestedClockIn  DateTime?
+  requestedClockOut DateTime?
+  reason            String
+  status            CorrectionStatus @default(PENDING)
+  correctedBy       String?
+  correctedAt       DateTime?
+  notes             String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([userId, status])
+  @@index([orgId, status])
+}
+
+model Roster {
+  id        String       @id @default(uuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id])
+  userId    String
+  user      User         @relation(fields: [userId], references: [id])
+  date      DateTime     @db.Date
+  shiftId   String?
+  shift     Shift?       @relation(fields: [shiftId], references: [id])
+  isWeekOff Boolean      @default(false)
+  note      String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([userId, date])
+  @@index([orgId, date])
+}
+
+model EmployeeDocument {
+  id         String         @id @default(uuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id])
+  orgId      String
+  org        Organization   @relation(fields: [orgId], references: [id])
+  type       DocumentType
+  url        String
+  status     DocumentStatus @default(PENDING)
+  verifiedBy String?
+  verifiedAt DateTime?
+  notes      String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([userId, type])
+  @@index([orgId, status])
+}
+
+model OvertimeRecord {
+  id           String         @id @default(uuid())
+  userId       String
+  orgId        String
+  attendanceId String
+  date         DateTime       @db.Date
+  minutes      Int
+  status       OvertimeStatus @default(PENDING)
+  approvedBy   String?
+  approvedAt   DateTime?
+  note         String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([userId, date])
+  @@index([orgId, status])
+}
+
+model PaymentHistory {
+  id            String        @id @default(uuid())
+  payrollId     String
+  payroll       Payroll       @relation(fields: [payrollId], references: [id])
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  orgId         String
+  org           Organization  @relation(fields: [orgId], references: [id])
+  amount        Float
+  method        PaymentMethod
+  transactionId String?
+  paidAt        DateTime      @default(now())
+  paidBy        String
+  notes         String?
+  createdAt     DateTime      @default(now())
+
+  @@index([payrollId])
+  @@index([userId])
+}
